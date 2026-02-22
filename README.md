@@ -43,7 +43,8 @@ sudo python3 install.py
 
 ## Usage
 
--
+- Adaptive fan LED brightness (sunrise/sunset):
+  - pironman5-service --adaptive-brightness on --adaptive-brightness-day 60 --adaptive-brightness-night 10 --adaptive-brightness-latitude 52.52 --adaptive-brightness-longitude 13.405 --adaptive-brightness-timezone Europe/Berlin
 
 ## Update
 

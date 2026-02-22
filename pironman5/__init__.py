@@ -51,6 +51,12 @@ def main():
         parser.add_argument("-rp", "--rgb-speed", nargs='?', default='', help="RGB speed 0-100")
         parser.add_argument("-re", "--rgb-enable", nargs='?', default='', help="RGB enable True/False")
         parser.add_argument("-rl", "--rgb-led-count", nargs='?', default='', help="RGB LED count int")
+        parser.add_argument("--adaptive-brightness", nargs='?', default='', help="Adaptive brightness on/off")
+        parser.add_argument("--adaptive-brightness-day", nargs='?', default='', help="Adaptive brightness daytime value 0-100")
+        parser.add_argument("--adaptive-brightness-night", nargs='?', default='', help="Adaptive brightness nighttime value 0-100")
+        parser.add_argument("--adaptive-brightness-latitude", nargs='?', default='', help="Adaptive brightness latitude")
+        parser.add_argument("--adaptive-brightness-longitude", nargs='?', default='', help="Adaptive brightness longitude")
+        parser.add_argument("--adaptive-brightness-timezone", nargs='?', default='', help="Adaptive brightness timezone (IANA, default Europe/Berlin)")
     if is_included(PERIPHERALS, "temperature_unit"):
         parser.add_argument("-u", "--temperature-unit", choices=["C", "F"], nargs='?', default='', help="Temperature unit")
     if is_included(PERIPHERALS, "gpio_fan_mode"):
@@ -245,6 +251,90 @@ def main():
                     quit()
                 new_sys_config['rgb_led_count'] = args.rgb_led_count
                 print(f"Set RGB LED count: {args.rgb_led_count}")
+        # adaptive brightness
+        if args.adaptive_brightness != '':
+            if args.adaptive_brightness == None:
+                print(f"Adaptive brightness: {current_config['system'].get('adaptive_brightness', False)}")
+            else:
+                if args.adaptive_brightness in TRUE_LIST:
+                    new_sys_config['adaptive_brightness'] = True
+                    print("Set adaptive brightness: True")
+                elif args.adaptive_brightness in FALSE_LIST:
+                    new_sys_config['adaptive_brightness'] = False
+                    print("Set adaptive brightness: False")
+                else:
+                    print(f"Invalid value for adaptive brightness, it should be {', '.join(TRUE_LIST)} or {', '.join(FALSE_LIST)}")
+                    quit()
+        if args.adaptive_brightness_day != '':
+            if args.adaptive_brightness_day == None:
+                print(f"Adaptive brightness day: {current_config['system'].get('adaptive_brightness_day')}")
+            else:
+                try:
+                    value = int(args.adaptive_brightness_day)
+                except ValueError:
+                    print("Invalid value for adaptive brightness day, it should be an integer between 0 and 100")
+                    quit()
+                if value < 0 or value > 100:
+                    print("Invalid value for adaptive brightness day, it should be between 0 and 100")
+                    quit()
+                new_sys_config['adaptive_brightness_day'] = value
+                print(f"Set adaptive brightness day: {value}")
+        if args.adaptive_brightness_night != '':
+            if args.adaptive_brightness_night == None:
+                print(f"Adaptive brightness night: {current_config['system'].get('adaptive_brightness_night')}")
+            else:
+                try:
+                    value = int(args.adaptive_brightness_night)
+                except ValueError:
+                    print("Invalid value for adaptive brightness night, it should be an integer between 0 and 100")
+                    quit()
+                if value < 0 or value > 100:
+                    print("Invalid value for adaptive brightness night, it should be between 0 and 100")
+                    quit()
+                new_sys_config['adaptive_brightness_night'] = value
+                print(f"Set adaptive brightness night: {value}")
+        if args.adaptive_brightness_latitude != '':
+            if args.adaptive_brightness_latitude == None:
+                print(f"Adaptive brightness latitude: {current_config['system'].get('adaptive_brightness_latitude')}")
+            else:
+                try:
+                    value = float(args.adaptive_brightness_latitude)
+                except ValueError:
+                    print("Invalid value for adaptive brightness latitude, it should be a float between -90 and 90")
+                    quit()
+                if value < -90 or value > 90:
+                    print("Invalid value for adaptive brightness latitude, it should be between -90 and 90")
+                    quit()
+                new_sys_config['adaptive_brightness_latitude'] = value
+                print(f"Set adaptive brightness latitude: {value}")
+        if args.adaptive_brightness_longitude != '':
+            if args.adaptive_brightness_longitude == None:
+                print(f"Adaptive brightness longitude: {current_config['system'].get('adaptive_brightness_longitude')}")
+            else:
+                try:
+                    value = float(args.adaptive_brightness_longitude)
+                except ValueError:
+                    print("Invalid value for adaptive brightness longitude, it should be a float between -180 and 180")
+                    quit()
+                if value < -180 or value > 180:
+                    print("Invalid value for adaptive brightness longitude, it should be between -180 and 180")
+                    quit()
+                new_sys_config['adaptive_brightness_longitude'] = value
+                print(f"Set adaptive brightness longitude: {value}")
+        if args.adaptive_brightness_timezone != '':
+            if args.adaptive_brightness_timezone == None:
+                print(f"Adaptive brightness timezone: {current_config['system'].get('adaptive_brightness_timezone', 'Europe/Berlin')}")
+            else:
+                try:
+                    from zoneinfo import ZoneInfo
+                    ZoneInfo(args.adaptive_brightness_timezone)
+                except ImportError:
+                    pass
+                except Exception:
+                    print("Invalid value for adaptive brightness timezone, it should be a valid IANA timezone")
+                    quit()
+                new_sys_config['adaptive_brightness_timezone'] = args.adaptive_brightness_timezone
+                print(f"Set adaptive brightness timezone: {args.adaptive_brightness_timezone}")
     # temperature unit settings
     # ----------------------------------------
     if is_included(PERIPHERALS, "temperature_unit"):

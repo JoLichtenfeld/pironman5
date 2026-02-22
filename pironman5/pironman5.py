@@ -1,6 +1,8 @@
 import json
 import time
 import os
+import threading
+from datetime import datetime
 from importlib.resources import files as resource_files
 import signal
 
@@ -31,6 +33,9 @@ class Pironman5:
     # @log_error
     def __init__(self, config_path=CONFIG_PATH):
         self.log = get_child_logger('main')
+        self._adaptive_brightness_thread = None
+        self._adaptive_brightness_stop = threading.Event()
+        self._last_adaptive_brightness = None
 
         # Load config
         # -----------------------------------------
@@ -113,6 +118,10 @@ class Pironman5:
         self.config = merge_dict(self.config, config)
         with open(self.config_path, 'w') as f:
             json.dump(self.config, f, indent=4)
+        if self.config['system'].get('adaptive_brightness', False):
+            self._start_adaptive_brightness()
+        else:
+            self._stop_adaptive_brightness()
 
     @log_error
     def start(self):
@@ -121,6 +130,7 @@ class Pironman5:
         signal.signal(signal.SIGABRT, self.signal_handler)
         self.pm_auto.start()
         self.log.info('PMAuto started')
+        self._start_adaptive_brightness()
         if self.pm_dashboard:
             self.pm_dashboard.start()
             self.log.info('PmDashboard started')
@@ -130,6 +140,7 @@ class Pironman5:
     @log_error
     def stop(self):
         self.log.info('Stopping Pironman5')
+        self._stop_adaptive_brightness()
         self.log.info('Stopping PMAuto')
         self.pm_auto.stop()
         if self.pm_dashboard:
@@ -147,3 +158,76 @@ class Pironman5:
     def signal_handler(self, signum, frame):
         self.log.info(f'Received signal "{signal.strsignal(signum)}", cleaning up...')
         self.stop()
+
+    def _start_adaptive_brightness(self):
+        if not self.config['system'].get('adaptive_brightness', False):
+            return
+        if self._adaptive_brightness_thread and self._adaptive_brightness_thread.is_alive():
+            return
+        self._adaptive_brightness_stop.clear()
+        self._adaptive_brightness_thread = threading.Thread(
+            target=self._adaptive_brightness_loop,
+            name='adaptive-brightness',
+            daemon=True,
+        )
+        self._adaptive_brightness_thread.start()
+
+    def _stop_adaptive_brightness(self):
+        if not self._adaptive_brightness_thread:
+            return
+        self._adaptive_brightness_stop.set()
+        self._adaptive_brightness_thread.join(timeout=2)
+
+    def _adaptive_brightness_loop(self):
+        system = self.config['system']
+        self.log.info(
+            "Adaptive brightness enabled (day=%s, night=%s, tz=%s, lat=%s, lon=%s)",
+            system.get('adaptive_brightness_day'),
+            system.get('adaptive_brightness_night'),
+            system.get('adaptive_brightness_timezone'),
+            system.get('adaptive_brightness_latitude'),
+            system.get('adaptive_brightness_longitude'),
+        )
+        while not self._adaptive_brightness_stop.is_set():
+            brightness = self._get_adaptive_brightness_value()
+            if brightness is not None and brightness != self._last_adaptive_brightness:
+                self._last_adaptive_brightness = brightness
+                try:
+                    self.pm_auto.update_config({'rgb_brightness': brightness})
+                except Exception as e:
+                    self.log.exception(str(e))
+            self._adaptive_brightness_stop.wait(60)
+
+    def _get_adaptive_brightness_value(self):
+        try:
+            from astral import LocationInfo
+            from astral.sun import sun
+            try:
+                from zoneinfo import ZoneInfo
+            except ImportError:
+                self.log.warning('zoneinfo not available, adaptive brightness disabled')
+                return None
+
+            system = self.config['system']
+            tz_name = system.get('adaptive_brightness_timezone', 'Europe/Berlin')
+            latitude = system.get('adaptive_brightness_latitude', 52.52)
+            longitude = system.get('adaptive_brightness_longitude', 13.405)
+            day_value = system.get('adaptive_brightness_day', system.get('rgb_brightness', 50))
+            night_value = system.get('adaptive_brightness_night', 10)
+
+            tz = ZoneInfo(tz_name)
+            now = datetime.now(tz)
+            location = LocationInfo(
+                name=APP_NAME,
+                region='adaptive',
+                timezone=tz_name,
+                latitude=latitude,
+                longitude=longitude,
+            )
+            times = sun(location.observer, date=now.date(), tzinfo=tz)
+            if times['sunrise'] <= now < times['sunset']:
+                return day_value
+            return night_value
+        except Exception as e:
+            self.log.exception(str(e))
+            return None
